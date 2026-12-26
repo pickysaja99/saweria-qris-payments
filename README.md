@@ -1,20 +1,20 @@
 # saweria-qris-payments
 
-An [Agent Skills](https://agentskills.io/specification) package that adds a complete Saweria QRIS payment gateway to a web app with **one input: the owner's Saweria username**.
+An [Agent Skills](https://agentskills.io/specification) package that adds a Saweria QRIS payment gateway to a web app. You only give it one thing: the owner's Saweria username.
 
-Buyers never type a Saweria username. They just pick a plan and pay the QRIS. The skill guides any coding agent through installing the vendored `payment.js` core, database tables, server modules, API routes, checkout UI, admin controls, and background reconciliation.
+Buyers never type a Saweria username. They pick a plan and pay the QRIS. The skill walks a coding agent through adding the `payment.js` gateway core, database tables, server modules, API routes, checkout UI, admin controls, and the background payment check.
 
-Works with **Hermes CLI / Hermes Desktop, Claude Code, Codex CLI, OpenCode, and Freebuff** because it follows the shared Agent Skills standard (`SKILL.md` + `references/` + `templates/` + `scripts/`).
+It follows the shared Agent Skills layout (`SKILL.md` + `references/` + `templates/` + `scripts/`), so it works with Hermes CLI / Hermes Desktop, Claude Code, Codex CLI, OpenCode, and Freebuff.
 
 ## What you get
 
-- **One input only** — the Saweria username of the site owner. Plan prices, auth, DB, and UI are read from the project. If the repo has no pricing, the skill seeds sensible defaults.
-- **Vendored gateway core** — `assets/payment.js` unchanged, byte-identical to the proven MahirBelajar gateway.
-- **Server-side safety** — prices always come from the DB, exact Saweria amount is stored and displayed, activation is idempotent per Saweria transaction, and users cannot read other users' transactions.
-- **Never expires a paid order** — asks Saweria first, keeps checking during a grace window, and stays `pending` when Saweria is unreachable.
-- **Background reconciliation** — a protected endpoint plus cron-friendly script catches payments made after the modal is closed or after the 15-minute countdown.
-- **Admin tools** — list transactions, mark paid/failed, edit plan prices (whitelisted fields only).
-- **Tests and checklist** — mock-mode test matrix, auth matrix, safe live smoke procedure, and troubleshooting guide based on real production lessons.
+- One input: the Saweria username of the site owner. Plan prices, auth, DB, and UI are read from the project itself. If the project has no prices yet, the skill adds a few default plans.
+- `assets/payment.js` is the same gateway core used in MahirBelajar, unchanged.
+- Prices always come from the DB. The exact Saweria amount is saved and shown to the buyer. Activation happens once per Saweria transaction, and users cannot read other users' transactions.
+- A paid order never gets expired: the server asks Saweria first, keeps checking during a grace window, and leaves the order pending when Saweria can't be reached.
+- Late payments (buyer closed the modal, or the 15 minute countdown ran out) are picked up by a protected reconcile endpoint and a cron script.
+- Admin page to list transactions, mark paid/failed, and edit plan prices (whitelisted fields only).
+- Test notes: mock-mode test matrix, auth matrix, live smoke procedure, and a troubleshooting list from real production issues.
 
 ## Requirements
 
@@ -67,7 +67,7 @@ Pakai skill saweria-qris-payments untuk integrasi payment gateway ke project ini
 Username Saweria: mahirbelajar
 ```
 
-Then set the env vars the agent reports in your server env file (`.env.local` or the platform secret store):
+Then put the env vars the agent reports into your server env file (`.env.local` or the platform secret store):
 
 ```env
 SAWERIA_USERNAME=mahirbelajar
@@ -75,7 +75,7 @@ SAWERIA_MOCK=false
 PAYMENT_RECONCILE_SECRET=<32+ random chars>
 ```
 
-Never commit real values. `.env.local` stays server-side only.
+Never commit real values. Keep `.env.local` on the server only.
 
 ## How it works
 
@@ -86,7 +86,7 @@ Buyer picks a plan
   → order saved as pending with 15-minute expiry and exact finalAmount
   → QR modal polls /api/payment/status/[id] every ~4.5 s
   → Saweria says paid (qr_string === '')
-  → idempotent subscription activation, order marked paid, QR file removed
+  → subscription activated once, order marked paid, QR file removed
 Cron every 5 min → POST /api/payment/reconcile (x-reconcile-secret)
   → catches late payments, expires unpaid orders after grace
 ```
@@ -99,10 +99,10 @@ Full details: `references/architecture.md` and `references/integration-contract.
 saweria-qris-payments/
 ├── SKILL.md                      # Agent entry point (Agent Skills format)
 ├── README.md
-├── NOTICE.md                     # Third-party license notice for payment.js
+├── NOTICE.md                     # License notes
 ├── LICENSE
 ├── assets/
-│   └── payment.js                # Vendored Saweria gateway core (do not edit)
+│   └── payment.js                # Saweria gateway core (do not edit)
 ├── references/
 │   ├── architecture.md           # Flow, data model, API contract
 │   ├── integration-contract.md   # Required behavior per layer
@@ -141,26 +141,26 @@ Cron example (every 5 minutes):
 */5 * * * * cd /opt/app && APP_URL=http://127.0.0.1:3000 PAYMENT_RECONCILE_SECRET=replace-with-secret /usr/bin/node scripts/reconcile.mjs >> /var/log/app-reconcile.log 2>&1
 ```
 
-## Good to know
+## Notes
 
-- **Money goes to the owner's Saweria account.** Buyers pay the QRIS; the owner withdraws manually from the Saweria dashboard. The app never holds funds.
-- **No webhook.** Saweria's public web endpoints are used without an API key. They can change; update `payment.js` from its upstream source, never fork its logic into app code.
-- **Live creation makes a real unpaid invoice** on the owner's Saweria dashboard. The skill tells the agent to create at most one for smoke testing and to report it.
-- **Testing:** all template logic is tested in mock mode (`SAWERIA_MOCK=true`) with no network calls.
+- Money goes to the owner's Saweria account. Buyers pay the QRIS and the owner withdraws manually from the Saweria dashboard. The app never holds funds.
+- There is no webhook. `payment.js` uses Saweria's public web endpoints without an API key, so they can change at any time. Update `payment.js` from its upstream source instead of copying its logic into app code.
+- Creating an invoice in live mode puts a real unpaid invoice on the owner's Saweria dashboard. The skill tells the agent to create at most one for smoke testing and to report it.
+- The template logic is tested in mock mode (`SAWERIA_MOCK=true`) with no network calls.
 
-## Verification done on this package
+## What was tested
 
 - Agent Skills / Hermes authoring standards check passed (`description` 54 chars, required frontmatter, section order, no machine-local paths).
 - Strict TypeScript typecheck of all templates passed.
 - 13 mock-mode functional tests passed: unique 3-digit amount, pending reuse, idempotent activation, renewal, basic→pro upgrade proration, expiry after grace, reconciliation, unknown Saweria status keeps pending, revoke and reactivate, admin plan update whitelist.
-- `assets/payment.js` SHA-256 equals the live gateway file: `5cc38cc16ec8dabdd1554ada5fea94238b2e583f944d85c66e89575719751c53`.
+- `assets/payment.js` SHA-256 matches the live gateway file: `5cc38cc16ec8dabdd1554ada5fea94238b2e583f944d85c66e89575719751c53`.
 - `verify-account.mjs` tested with the real username `mahirbelajar`.
 - `install.mjs` tested against a temporary home folder: copies to all target folders without duplicates.
-- Not tested in this package: creating a live invoice with the templates (would create a real invoice) and installing the cron job on a live server.
+- Not tested here: creating a live invoice from the templates (would create a real invoice), and installing the cron job on a live server.
 
 ## Ringkasan (Bahasa Indonesia)
 
-Skill Agent Skills untuk menambah payment gateway QRIS Saweria ke aplikasi web. Cukup satu input dari pemilik situs: username Saweria. Pembeli tidak pernah mengetik username Saweria.
+Skill Agent Skills untuk menambah payment gateway QRIS Saweria ke aplikasi web. Cukup satu input dari pemilik situs: username Saweria. Pembeli tidak mengetik username Saweria.
 
 Isi: `SKILL.md`, `assets/payment.js`, referensi lengkap, template server/API/UI Next.js, skrip verifikasi akun, skrip rekonsiliasi, dan installer semua agent. Pasang dengan `node scripts/install.mjs --target=all`, lalu minta agent memakai skill `saweria-qris-payments`.
 
@@ -169,4 +169,4 @@ Syarat: akun Saweria pemilik aktif dan rekening/e-wallet pencairan sudah diisi. 
 ## License
 
 Skill documentation, references, templates, and scripts: MIT (see `LICENSE`).
-`assets/payment.js` (the "PG Saweria" gateway core) is MIT-licensed like the rest of this repository — see `NOTICE.md`.
+`assets/payment.js` (the "PG Saweria" gateway core) is MIT-licensed like the rest of this repository. See `NOTICE.md`.
